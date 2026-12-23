@@ -1,4 +1,9 @@
+# Keep local files out of the image (and out of Trivy's findings)
+.venv
+__pycache__
+*.pyc
 .env
+*.sarif
 .git
 tests
 docs
