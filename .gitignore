@@ -4,3 +4,10 @@
 *.tfvars
 kubeconfig
 __pycache__
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+# Scanner reports created locally
+*.sarif
