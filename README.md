@@ -3,44 +3,59 @@
 Application repo for the final year project *"A Multi-Layered Shift-Left Approach to
 Reducing Secret Leakage in GitOps Pipelines"*. This is the **hardened** variant; its
 twin, `GitSentry-Baseline-Application`, has the same application (FastAPI backend and
-PostgreSQL) but a deliberately weak pipeline. ArgoCD watches `GitSentry-Hardened-IaC`;
-CI here proposes image digests to it by pull request. See `docs/PLAN.md`, WP3.
+PostgreSQL) but a deliberately weak pipeline.
+
+The project is being built in phases. Anything marked **planned** below does not exist
+yet. In the planned design, CI here proposes image digests to `GitSentry-Hardened-IaC`
+by pull request, and ArgoCD deploys from that repository.
 
 ## Layout
 
 ```
-backend/     FastAPI + psycopg API (GET /health, GET/POST /items)
+backend/     FastAPI + psycopg API and its Dockerfile
+ci/          Pinned, checksum-verified installers for Gitleaks and Trivy
 .github/     CI workflow, Dependabot, CODEOWNERS
 ```
-There is no separate frontend (cut on 15 Nov 2026, see `docs/PLAN.md`). The database
-tier is a stock Postgres image, deployed from the IaC repo as a StatefulSet.
+
+There is no separate frontend. The database is a stock PostgreSQL image.
 
 ## Run locally
 
 ```sh
-cp .env.example .env     # fill in fake values only; .env is git-ignored
+cp .env.example .env     # fill in a fake password; .env is git-ignored
 docker compose up --build
 curl http://localhost:8000/health
+curl http://localhost:8000/ready
 curl -X POST http://localhost:8000/items -H 'Content-Type: application/json' -d '{"name":"test"}'
 curl http://localhost:8000/items
 ```
-`DB_NAME`, `DB_USER`, `DB_PASSWORD` and `DB_PORT` must be set. `DB_PORT` is the port
-Postgres listens on inside the Compose network, so keep it at `5432`. The backend exits
-at startup if any required variable is missing.
+
+Only `DB_PASSWORD` is needed, and Compose refuses to start without it. The API listens
+on `127.0.0.1:8000`. `/health` shows that the process is up; `/ready` also checks the
+database.
+
+## Pre-commit hook
+
+Install [pre-commit](https://pre-commit.com/), then run `pre-commit install` in the clone.
 
 ## Security controls
 
-| File | Layer | Control |
-|------|-------|---------|
-| `.gitignore`, `.dockerignore`, `.env.example` | L0 Prevent | Keep secret-bearing files out of git and images |
-| `.pre-commit-config.yaml`, `.gitleaks.toml` | L0 Prevent | Local Gitleaks hook blocks secrets before commit |
-| `.github/CODEOWNERS` | L0 Prevent | Workflow changes require owner review |
-| `.github/workflows/ci.yml` (secret-scan job) | L1 Detect | Gitleaks full-history scan |
-| `.github/workflows/ci.yml` (lint-workflows job) | L1 Detect | zizmor workflow linting |
-| `sonar-project.properties`, sast job | L1 Detect | SonarQube Cloud SAST; only job with `SONAR_TOKEN` |
-| `.github/dependabot.yml` | L1 Detect | Weekly updates for actions, pip, docker |
-| `ci.yml` build-scan job (Trivy) | L1 Detect | Image scan for secrets and HIGH/CRITICAL vulns before push |
-| `ci.yml` `permissions: {}`, SHA-pinned actions, `persist-credentials: false`, timeouts | L2 Contain | Least-privilege tokens, supply-chain pinning |
-| `ci.yml` promote job | L2 Contain | Short-lived GitHub App token scoped to the IaC repo, used only there |
-| `ci.yml` digest references | L3 Integrity | IaC repo gets `@sha256` digests, not mutable tags |
-| `backend/Dockerfile` | L2 Contain | Multi-stage, non-root (UID 10001), digest-pinned base, no secrets in ARG/ENV |
+| File | Layer | Control | State |
+|------|-------|---------|-------|
+| `.gitignore`, `backend/.dockerignore`, `.env.example` | L0 | Keep secret-bearing files out of Git and images | In place |
+| `.pre-commit-config.yaml`, `.gitleaks.toml` | L0 | Gitleaks hook blocks secrets before commit | In place |
+| Repository setting | L0 | GitHub push protection | In place |
+| `.github/CODEOWNERS` | L2 | Names an owner for workflow changes | In place |
+| `.github/dependabot.yml` | L2 | Weekly updates for actions, pip and Docker | In place |
+| `ci.yml` | L2 | Empty default permissions, SHA-pinned actions, `persist-credentials: false` | In place |
+| `backend/Dockerfile` | L3 | Multi-stage, non-root (UID 10001), digest-pinned base | In place |
+| `ci.yml` build job | L3 | Builds the image and checks that it runs as non-root | In place |
+| `ci.yml` secret-scan job | L1 | Gitleaks scan of the history of `HEAD` | Planned |
+| `ci.yml` sast job, `sonar-project.properties` | L1 | SonarQube Cloud; only job with `SONAR_TOKEN` | Planned (settings are placeholders) |
+| `ci.yml` lint-workflows job | L2 | zizmor and actionlint | Planned |
+| `ci.yml` iac-scan job | L4 | Checkov on Dockerfiles and YAML | Planned |
+| `ci.yml` build-scan job | L3 | Trivy image and dependency scan | Planned |
+| `ci.yml` publish job | L2 | Push the scanned image to GHCR | Planned |
+| `ci.yml` promote job | L2 | Short-lived GitHub App token; pull request to the IaC repo with the image digest | Planned |
+
+See `docs/PLAN.md`, WP3, WP6 and WP7.
