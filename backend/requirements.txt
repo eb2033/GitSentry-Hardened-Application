@@ -11,7 +11,7 @@ psycopg-binary==3.3.11
 psycopg==3.3.11
 pydantic==2.14.4
 pydantic_core==2.50.5
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 PyYAML==6.0.5
 starlette==1.11.2
 typing-inspection==0.4.5
